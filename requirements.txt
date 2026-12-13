@@ -1,0 +1,11 @@
+edge-tts>=7.0
+beautifulsoup4>=4.12
+lxml>=5.0
+pytest>=8.0
+
+# --- bgmtts3 (локален български TTS, MIT, вж. TODO §9) -------------------
+# onnxruntime е на PyPI; самият модел/пакет се инсталира от HuggingFace:
+#   pip install "onnxruntime>=1.31"
+#   pip install "https://huggingface.co/monydochev/bgmtts3/resolve/main/bgmtts3-0.1.1-py3-none-any.whl"
+# onnxruntime>=1.31
+

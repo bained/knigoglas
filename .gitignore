@@ -1,0 +1,26 @@
+# Среда
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Резултати (големи, регенерируеми)
+out/
+logs/
+
+# Портабъл билд (вграден Python, модели, ffmpeg — огромно; прави се с tools/build_portable.ps1)
+portable/
+knigoglas-portable*.zip
+
+# Големи бинарни файлове / бекъпи / книги
+*.7z
+*.zip
+*.epub
+
+# Временни логове и диагностика
+*.log
+*.err
+tmp_*.py
+poc_*.py
+run_bgmtts.bat
+
