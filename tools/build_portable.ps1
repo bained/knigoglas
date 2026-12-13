@@ -5,6 +5,10 @@
 # Изисква: интернет (сваля embeddable Python), наличен .venv с инсталирани пакети,
 #          C:\ffmpeg-7.1 (ffmpeg/ffprobe), HF кеш с моделите bgmtts3.
 
+param(
+  [string]$FFmpegBin = 'C:\ffmpeg-7.1\ffmpeg-7.1-full_build\bin'
+)
+
 $ErrorActionPreference = 'Stop'
 function Step($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 function Fail($msg) { Write-Host "ГРЕШКА: $msg" -ForegroundColor Red; exit 1 }
@@ -67,10 +71,10 @@ Set-Content -Path $pth.FullName -Value $pthContent -Encoding ASCII
 Write-Host "OK: $($pth.Name) настроен"
 
 Step "5/8 Копирам ffmpeg/ffprobe"
-$ff = 'C:\ffmpeg-7.1\ffmpeg-7.1-full_build\bin'
-if (-not (Test-Path "$ff\ffmpeg.exe")) { Fail "Липсва $ff\ffmpeg.exe (вж. config.FFMPEG_FALLBACK_DIRS)" }
+$ff = $FFmpegBin
+if (-not (Test-Path "$ff\ffmpeg.exe")) { Fail "Липсва $ff\ffmpeg.exe (подай -FFmpegBin или вж. config.FFMPEG_FALLBACK_DIRS)" }
 Copy-Item "$ff\ffmpeg.exe","$ff\ffprobe.exe" (Join-Path $Portable 'bin') -Force
-Write-Host "OK: ffmpeg/ffprobe"
+Write-Host "OK: ffmpeg/ffprobe from $ff"
 
 Step "5b/8 Копирам espeak-ng (английско произношение) в bin\espeak"
 # 1.52 build крашва (access violation), затова ползваме проверената 1.49.2.

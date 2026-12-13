@@ -1,0 +1,62 @@
+name: Build portable release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install Python deps (into .venv)
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+          .\.venv\Scripts\python.exe -m pip install "onnxruntime>=1.31"
+          .\.venv\Scripts\python.exe -m pip install "https://huggingface.co/monydochev/bgmtts3/resolve/main/bgmtts3-0.1.1-py3-none-any.whl"
+
+      - name: Download bgmtts3 models (populate HF cache)
+        shell: pwsh
+        run: |
+          $env:HF_HUB_DISABLE_SYMLINKS_WARNING = "1"
+          .\.venv\Scripts\python.exe -c "from bgmtts3 import TTS; TTS(); print('models cached')"
+
+      - name: Download ffmpeg (Gyan full build)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.zip" -OutFile $zip -UseBasicParsing
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP\ffmpeg" -Force
+          $bin = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          "FFMPEG_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Build portable folder
+        shell: pwsh
+        run: |
+          ./tools/build_portable.ps1 -FFmpegBin $env:FFMPEG_BIN
+
+      - name: Zip portable
+        shell: pwsh
+        run: |
+          Compress-Archive -Path portable\* -DestinationPath knigoglas-portable.zip -CompressionLevel Optimal
+
+      - name: Upload to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: knigoglas-portable.zip
