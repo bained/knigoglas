@@ -1,0 +1,43 @@
+KnigoGlas — Third-party components and attribution
+====================================================
+
+The KnigoGlas source code (this repository) is licensed under the MIT License
+(see LICENSE).
+
+This project USES the following third-party components at runtime. They are NOT
+part of this repository's source code and remain under their own licenses.
+
+1. bgmtts3 — Bulgarian neural TTS model
+   - Project: "Глас БГ" (Glas BG), by BRAIN++ and partners
+   - Source:  https://huggingface.co/monydochev/bgmtts3
+   - License: MIT (models, code and sample recordings)
+   - Used via the `bgmtts3` Python package and its ONNX models (text/prosody/
+     decoder/stress + voices.json).
+
+2. espeak-ng — English grapheme-to-phoneme (for English words in mixed text)
+   - Source:  https://github.com/espeak-ng/espeak-ng
+   - License: GPL-3.0-or-later
+   - Used as a SEPARATE executable (espeak-ng.exe) invoked via subprocess; it is
+     not linked into or distributed as part of KnigoGlas source. In the portable
+     build its files are bundled under bin/espeak/. Keep the GPL notice intact.
+
+3. ffmpeg / ffprobe
+   - Source:  https://ffmpeg.org
+   - License: LGPL/GPL (build-dependent; the Gyan.dev "full" build is GPL)
+   - Used as external executables (bin/ in the portable build) for encoding and
+     tagging audio.
+
+4. Python runtime (portable build only)
+   - Source:  https://www.python.org
+   - License: PSF License
+
+5. ONNX Runtime, NumPy and other Python packages
+   - Installed as dependencies under their own licenses (see each package).
+
+Notes
+-----
+- The portable ZIP in the Releases section bundles the components above under
+  their respective licenses. When redistributing, preserve all license notices
+  and attributions listed here and in the bundled files.
+- The voices of bgmtts3 should not be used to impersonate real people or to
+  create misleading content.
