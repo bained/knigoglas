@@ -13,6 +13,7 @@
 
 > **Портабъл версия (без инсталация):** виж **Releases** (`.zip`) — разархивирай и
 > пусни `Start-Console.bat`. Ръководство: [`PORTABLE.md`](PORTABLE.md).
+> За разработчици/AI: [`docs/HANDOVER.md`](docs/HANDOVER.md).
 
 ---
 
