@@ -6,7 +6,8 @@
 #          C:\ffmpeg-7.1 (ffmpeg/ffprobe), HF кеш с моделите bgmtts3.
 
 param(
-  [string]$FFmpegBin = 'C:\ffmpeg-7.1\ffmpeg-7.1-full_build\bin'
+  [string]$FFmpegBin = 'C:\ffmpeg-7.1\ffmpeg-7.1-full_build\bin',
+  [string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,7 +50,7 @@ New-Item -ItemType Directory -Path (Join-Path $Portable 'python\Lib') -Force | O
 New-Item -ItemType Directory -Path $dstSP -Force | Out-Null
 # Копираме ЦЕЛИЯ site-packages с изключения (по-надеждно от изброяване:
 # soundfile е модул-файл, numpy.libs е папка с DLL и т.н.).
-$excludeRx = '^(_pytest|pytest|pytest-.*|edge_tts|edge_tts-.*|pip|setuptools|pkg_resources|wheel|wheel-.*|distutils-precedence|__pycache__)'
+$excludeRx = '^(_pytest|pytest|pytest-.*|edge_tts|edge_tts-.*|pip|setuptools|pkg_resources|wheel|wheel-.*|distutils-precedence|__pycache__|pygments|Pygments-.*|hf_xet|hf_xet-.*)'
 Get-ChildItem $srcSP -Force | Where-Object { $_.Name -notmatch $excludeRx } | ForEach-Object {
   Copy-Item -Recurse -Force $_.FullName (Join-Path $dstSP $_.Name)
 }
@@ -111,7 +112,11 @@ Step "7/8 Копирам кода (src, app, data) + конфиг"
 foreach ($d in 'src','app','data') {
   Copy-Item -Recurse -Force (Join-Path $Root $d) (Join-Path $Portable $d)
 }
-# чистене на __pycache__
+# чистене на __pycache__ и на стари вложени копия (app\app, src\src — караха
+# launcher-а да зарежда СТАР код, вж. docs/HANDOVER.md клопка 10)
+foreach ($nested in (Join-Path $Portable 'app\app'), (Join-Path $Portable 'src\src')) {
+  if (Test-Path $nested) { Remove-Item $nested -Recurse -Force }
+}
 Get-ChildItem (Join-Path $Portable 'src'),(Join-Path $Portable 'app') -Recurse -Directory -Filter '__pycache__' |
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -179,5 +184,39 @@ pause
 '@
 Write-Host "OK: Start-Console.bat"
 
+Step "9/9 Почистване на кешове и създаване на ZIP"
+# 1) .pyc/.pyo кешове (генерират се при първо пускане; ~36 MB)
+Get-ChildItem $Portable -Recurse -File -Include '*.pyc','*.pyo' -Force |
+  Remove-Item -Force -ErrorAction SilentlyContinue
+# 2) всички __pycache__ (вкл. вътре в site-packages)
+Get-ChildItem $Portable -Recurse -Directory -Filter '__pycache__' -Force |
+  Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+# 3) тестове и резултати — не са нужни на потребителя
+foreach ($junk in 'tests', '_pytest_cache', '.pytest_cache', '.git') {
+  $p = Join-Path $Portable $junk
+  if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+Get-ChildItem (Join-Path $Portable 'out') -Force -ErrorAction SilentlyContinue |
+  Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+# 4) библиотеки, които не се ползват офлайн (транзитивни, само за теглене/CLI)
+$sp = Join-Path $Portable 'python\Lib\site-packages'
+foreach ($junk in 'pygments', 'hf_xet', 'pygments-*.dist-info', 'hf_xet-*.dist-info') {
+  Get-ChildItem $sp -Filter $junk -Force -ErrorAction SilentlyContinue |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+}
+$sizeMB = [math]::Round((Get-ChildItem $Portable -Recurse -File | Measure-Object Length -Sum).Sum/1MB, 0)
+Write-Host "OK: почистено (папка: $sizeMB MB)"
+
+# ZIP: версия от param или дата
+if (-not $Version) { $Version = Get-Date -Format 'yyyy.MM.dd' }
+$zipPath = Join-Path $Root "knigoglas-portable-$Version.zip"
+if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+  $Portable, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+$zipMB = [math]::Round((Get-Item $zipPath).Length/1MB, 0)
+Write-Host "OK: $zipPath ($zipMB MB)"
+
 Write-Host "`nГОТОВО. Портабъл: $Portable" -ForegroundColor Green
 Write-Host "Стартирай: portable\Start-Console.bat" -ForegroundColor Green
+Write-Host "За качване: $zipPath" -ForegroundColor Green
