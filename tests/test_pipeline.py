@@ -146,3 +146,27 @@ def test_lexicon_applied_in_pipeline(silent_mp3, tmp_path: Path,
     assert "четат" not in joined
     lexicon.load_lexicon.cache_clear()
 
+
+def test_progress_reports_each_segment(silent_mp3, tmp_path: Path) -> None:
+    """По време на главата трябва да идва напредък за всяко парче (иначе
+    конзолата изглежда замръзнала на слаб компютър)."""
+    from src.models import Block, BlockKind, Chapter
+
+    ch = Chapter(index=1, title="Тест", href="x", blocks=[
+        Block(kind=BlockKind.PARAGRAPH, text="Първо изречение. " * 60),
+        Block(kind=BlockKind.PARAGRAPH, text="Второ изречение. " * 60),
+    ])
+    calls: list[tuple[int, int, str]] = []
+    build_chapter(ch, FakeEngine(silent_mp3), tmp_path / "prog.mp3", total=1,
+                  workdir=tmp_path / "segp",
+                  progress=lambda done, total, label: calls.append((done, total, label)))
+
+    assert calls, "няма съобщения за напредък"
+    totals = {total for _, total, _ in calls}
+    assert len(totals) == 1                     # един и същ общ брой сегменти
+    total = totals.pop()
+    assert total >= 2
+    assert any(label.startswith("синтез") for _, _, label in calls)
+    assert any(label.startswith("готов") for _, _, label in calls)
+    assert calls[-1][2] == "сглобяване на MP3"
+

@@ -30,10 +30,12 @@ pip install "onnxruntime>=1.31"
 pip install "https://huggingface.co/monydochev/bgmtts3/resolve/main/bgmtts3-0.1.1-py3-none-any.whl"
 
 # 3. Конвертирай книга (по подразбиране мъжки глас)
-python -m app.console --input "C:\Книги\книга.epub"
+python -m app.console --input "F:\Books\book.epub"
 ```
 
-Резултатът е в `out\<име-на-книгата>\` — по един MP3 на глава.
+Резултатът е в `out\book\` — по един MP3 на глава.
+
+> ⚠️ Пътищата се слагат в **двойни кавички** (виж „Как се подават пътища“ по-долу).
 
 ---
 
@@ -41,13 +43,44 @@ python -m app.console --input "C:\Книги\книга.epub"
 
 | Вход | Резултат |
 |---|---|
-| `--input книга.epub` | `out\книга\` — MP3 на глава |
-| `--input книга.txt` (UTF-8) | `out\книга\` — MP3 на глава |
-| `--demo 3` | `out\книга\demo\` — 3 примерни глави |
-| `--out D:\Моята\папка` | в посочената папка |
+| `--input "book.epub"` | `out\book\` — MP3 на глава |
+| `--input "book.txt"` (UTF-8) | `out\book\` — MP3 на глава |
+| `--demo 3` | `out\book\demo\` — 3 примерни глави |
+| `--out "D:\Audio books\book"` | в посочената папка |
 
 **Таговете** (автор/заглавие) се взимат автоматично от метаданните на книгата —
 всеки MP3 е с правилния автор и албум.
+
+### Как се подават пътища (ВАЖНО)
+
+Пътищата винаги се слагат **в двойни кавички** — така работят и с интервали, и с
+български букви в името на папката:
+
+```powershell
+# ✅ правилно — пълен път, двойни кавички, обратни наклонени черти
+python -m app.console --input "F:\Books\my book.epub" --out "D:\Audio books\my book"
+
+# ✅ правилно — относителен път към текущата папка
+python -m app.console --input "books\my-book.epub"
+
+# ❌ грешно — без кавички при интервал: програмата получава две отделни думи
+python -m app.console --input F:\Books\my book.epub
+
+# ❌ грешно — наклонена черта наляво „\“ в края на път в кавички
+#    PowerShell я приема като escape и чупи кавичката
+python -m app.console --input "F:\Books\my book\"
+```
+
+Правила за безопасност:
+
+1. **Винаги двойни кавички** около пътя (`"…"`).
+2. **Пълният път** (с диска, напр. `F:\Books\...`) е най-надежден.
+3. Вътре в пътя ползвай **`\`** (обратна наклонена черта). Ако пишеш `/`,
+   Windows обикновено го разбира, но `\` е сигурно.
+4. Никога не оставяй `\` непосредствено преди затварящата кавичка —
+   добави име на файл (`"F:\Books\book.epub"`, не `"F:\Books\"`).
+5. В интерактивното меню просто постави пътя **без кавички** — въпросът вече
+   чете целия ред до Enter (напр. `F:\Books\my book.epub`).
 
 
 ---
@@ -65,16 +98,33 @@ python -m app.console --input "C:\Книги\книга.epub"
 | `python -m app.console --input к.epub --out D:\папка` | собствена изходна папка |
 | `python -m app.console --input к.epub --speed 0.9` | по-бавно темпо без промяна на тембъра |
 | `python -m app.console --input к.epub --bitrate 128k` | друг MP3 битрейт (по подразбиране 64k) |
-| `python -m app.console --input к.epub --threads 8` | повече onnxruntime нишки |
-| `python -m app.console --input к.epub --no-espeak` | без английско произношение (по-бързо) |
+| `python -m app.console --input "к.epub" --threads 8` | повече onnxruntime нишки |
+| `python -m app.console --input "к.epub" --no-espeak` | без английско произношение (по-бързо) |
+| `python -m app.console --input "к.txt" --max-chars 6000` | TXT без глави → части по ~6000 знака |
+| `python -m app.console --input "к.epub" --force` | пре-генерира и готовите глави (напр. след поправка) |
 
 ### Текстови файлове (.txt)
 
 | Команда | Какво прави |
 |---|---|
-| `python -m src.from_text --file к.txt --split blank` | глави по празни редове |
-| `python -m src.from_text --file к.txt --split marker:##` | глава започва с `##` |
-| `python -m src.from_text --file к.txt` | целият файл = 1 глава |
+| `python -m app.console --input "к.txt" --split blank` | глави по празни редове |
+| `python -m app.console --input "к.txt" --split "marker:##"` | глава започва с `##` |
+| `python -m app.console --input "к.txt"` | целият файл = 1 глава |
+| `python -m app.console --input "к.txt" --max-chars 6000` | **без глави**: реже на части по ~6000 знака, по край на изречение |
+
+#### Как програмата разбира къде има глави
+
+| Формат | Откъде се взимат главите |
+|---|---|
+| **EPUB** | от съдържанието на книгата (`toc.ncx` / EPUB 3 nav) — всяка точка от съдържанието = една глава; текстът се събира до следващата точка (дори да е разхвърлян в няколко HTML файла) |
+| **EPUB 3 без toc.ncx** | всяка секция от `spine`-а = една глава |
+| **TXT** | както кажеш: `--split blank` (2+ празни реда = нова глава), `--split "marker:##"` (ред, започващ с `##`), или нищо = целият файл е една глава |
+
+Ако текстът **няма глави** (един дълъг `.txt`), ползвай **`--max-chars N`**:
+текстът се реже на части до N знака, но **винаги на край на изречение** —
+никога по средата на дума или изречение. Частите се именуват „*име на файла* (част 1)“,
+„(част 2)“ и т.н., така че получаваш нормални по дължина MP3-ки. Препоръчително:
+`--max-chars 6000` (~8–10 минути аудио на файл).
 
 ### Проверки и помощни
 
@@ -188,6 +238,19 @@ portable\
 ├── app\  src\  data\
 └── out\                  резултати
 ```
+
+### Стартиране от портабъла
+
+| Начин | Команда |
+|---|---|
+| двоен клик | `Start-Console.bat` (интерактивно меню) |
+| команден ред | `python\python.exe app\portable_launch.py --input "F:\books\book.epub"` |
+| със стартовия .bat | `Start-Console.bat --input "F:\books\book.epub" --voice woman` |
+
+> ⚠️ В портабъла Python-ът е **вътре в папката** (`portable\python\python.exe`),
+> не системният. Затова командите започват с **`python\python.exe`**, а не с `python`.
+> Всички команди се пускат **от папката на портабъла** (там, където е `Start-Console.bat`).
+
 
 Сглобяване (машина с интернет): `powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1`
 (приема `-FFmpegBin <път>`). CI: `.github/workflows/release-portable.yml` сглобява

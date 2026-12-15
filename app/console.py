@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 import threading
+import time
 from pathlib import Path
 
 from src import config
@@ -38,18 +39,52 @@ def _clear_progress() -> None:
 
 def _make_renderer() -> callable:
     """Връща on_event, който рисува в конзолата."""
-    def on_event(ev: Event) -> None:
+    state = {"t0": 0.0, "chunk_t0": 0.0}
+    # В пренасочен изход (файл/лог) in-place прогрес не работи — печатаме редове.
+    interactive = _USE_COLOR
+
+    def _bar(frac: float, width: int = 20) -> str:
+        filled = int(max(0.0, min(1.0, frac)) * width)
+        return "█" * filled + "░" * (width - filled)
+
+    def _progress_line(line: str) -> None:
+        """Прогрес-ред: презаписва се на място в терминал, иначе се печата."""
         global _last_progress_len
-        if ev.type is EventType.PROGRESS:
-            total = max(ev.total, 1)
-            frac = ev.current / total
-            filled = int(frac * 24)
-            bar = "█" * filled + "░" * (24 - filled)
-            line = f"  [{bar}] {ev.current}/{ev.total}  {ev.title[:40]}"
+        if interactive:
             _clear_progress()
             sys.stdout.write(line)
             _last_progress_len = len(line)
             sys.stdout.flush()
+        else:
+            print(line, flush=True)
+
+    def on_event(ev: Event) -> None:
+        if ev.type is EventType.PROGRESS:
+            total = max(ev.total, 1)
+            state["t0"] = state["chunk_t0"] = time.time()   # нова глава
+            _progress_line(f"  [{_bar(ev.current / total, 24)}] {ev.current}/{ev.total}"
+                           f"  {ev.title[:44]}")
+        elif ev.type is EventType.SEGMENT:
+            # Напредък ВЪТРЕ в главата: колко парчета са ГОТОВИ + изминало време
+            # и приблизително оставащо (иначе на слаб CPU изглежда замръзнало).
+            now = time.time()
+            if ev.sub_current == 1 and ev.label.startswith("синтез"):
+                state["chunk_t0"] = now                     # първото парче тръгва
+            elapsed = now - state["t0"]
+            # При „сглобяване“ всички парчета са готови; при „синтез k/m“ — k-1.
+            if ev.sub_current >= ev.sub_total:
+                done = ev.sub_total
+            elif ev.label.startswith("синтез"):
+                done = max(ev.sub_current - 1, 0)
+            else:
+                done = ev.sub_current
+            frac = done / max(ev.sub_total, 1)
+            eta = ""
+            spent = now - state["chunk_t0"]
+            if 0 < done < ev.sub_total and spent > 1:
+                eta = f"  остават ~{_fmt_sec(spent / done * (ev.sub_total - done))}"
+            _progress_line(f"     └─ {ev.label:<20} {_bar(frac, 16)}"
+                           f" {frac * 100:3.0f}%  {_fmt_sec(elapsed)}{eta}")
         elif ev.type is EventType.LOG:
             _clear_progress()
             print(ev.message)
@@ -74,6 +109,14 @@ def _make_renderer() -> callable:
             if p.get("failed_chapters"):
                 print(_c(f"Провалени глави: {p['failed_chapters']}", "31"))
     return on_event
+
+
+def _fmt_sec(seconds: float) -> str:
+    """1:05 / 12s — четимо време за прогрес-реда."""
+    seconds = max(int(seconds), 0)
+    if seconds < 60:
+        return f"{seconds}s"
+    return f"{seconds // 60}:{seconds % 60:02d}"
 
 
 # --- помощни за менюто -----------------------------------------------------
@@ -124,9 +167,15 @@ def _interactive() -> Job:
     out_dir = _ask("Изходна папка (празно = автоматично)", "")
 
     split = "none"
+    max_chars: int | None = None
     if inp.lower().endswith((".txt", ".text", ".md")):
         split = _ask_choice("Как да деля главите на .txt?",
                             ["none", "blank", "marker:## "], "none")
+        if split == "none":
+            mc = _ask("Текстът има ли глави? Ако НЕ — до колко знака на файл "
+                      "да режа (по край на изречение; напр. 6000, празно = целият файл)",
+                      "")
+            max_chars = int(mc) if mc.isdigit() and int(mc) > 300 else None
 
     limit_s = _ask("Тест: само първите N глави (празно = всички)", "")
     limit = int(limit_s) if limit_s.isdigit() else None
@@ -144,7 +193,8 @@ def _interactive() -> Job:
 
     return Job(input_path=inp, voice=voice, speed=speed,
                out_dir=out_dir or None, split=split, limit=limit,
-               demo=demo, bitrate=bitrate or None, espeak=espeak)
+               demo=demo, bitrate=bitrate or None, espeak=espeak,
+               max_chars=max_chars)
 
 
 def _run(job: Job) -> int:
@@ -184,6 +234,11 @@ def main() -> int:
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--out", default="", help="изходна папка")
     ap.add_argument("--split", default="none", help="none|blank|marker:<PREFIX> (за txt)")
+    ap.add_argument("--max-chars", type=int, default=None,
+                    help="за .txt без глави: реже текста на части до N знака, "
+                         "по граници на изречение (напр. 6000)")
+    ap.add_argument("--force", action="store_true",
+                    help="пре-генерирай и вече готовите глави (пренебрегни manifest)")
     ap.add_argument("--limit", type=int, default=None, help="само първите N глави")
     ap.add_argument("--demo", type=int, default=None,
                     help="демо: N примерни глави в подпапка demo/ (без манифест)")
@@ -200,7 +255,8 @@ def main() -> int:
         job = Job(input_path=args.input, voice=args.voice, speed=args.speed,
                   out_dir=args.out or None, split=args.split, limit=args.limit,
                   demo=args.demo, bitrate=args.bitrate, threads=args.threads,
-                  espeak=not args.no_espeak,
+                  espeak=not args.no_espeak, max_chars=args.max_chars,
+                  force=args.force,
                   preflight=not args.no_preflight)
     else:
         job = _interactive()

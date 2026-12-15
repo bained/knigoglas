@@ -40,18 +40,41 @@ def _classes(tag: Tag) -> str:
     return " ".join(cls) if isinstance(cls, list) else str(cls)
 
 
+def _block_elements(body: Tag) -> list[Tag]:
+    """Блоковите тагове в документа в реда на появяване.
+
+    ВАЖНО: ползваме ``select()``, а не ``find_all(DICT)``. При set от имена
+    парсерът минава по документа многократно (за всеки таг) и при вложени
+    блокове (``<blockquote><p>…</p></blockquote>``) един и същ елемент се
+    връща по няколко пъти. Така епиграфът се четеше 2–3 пъти: веднъж като
+    цял цитат и после пак, ред по ред. ``select()`` минава документа веднъж.
+    """
+    return body.select(", ".join(sorted(BLOCK_TAGS)))
+
+
+def _has_block_in_text(el: Tag) -> bool:
+    """Съдържа ли собственият текст на ``el`` друг блоков таг?
+
+    В EPUB-а има и вложени блокове (``<li><p>…</p></li>``). Ако такива не са
+    извадени от текста на родителя, текстът им се повтаря: веднъж като част
+    от родителя и после пак като отделен блок.
+    """
+    return any(True for c in el.children if getattr(c, "name", None) in BLOCK_TAGS)
+
+
 def _classify_blocks(body: Tag) -> list[Block]:
     """Превръща тялото на един HTML документ в подредени блокове."""
     blocks: list[Block] = []
     seen: set[int] = set()
 
-    for el in body.find_all(BLOCK_TAGS):
-        # Пропусни контейнери, които съдържат други блокове (напр. div.wordsection)
-        if el.name == "div" and el.find(BLOCK_TAGS) is not None:
-            continue
-        if id(el) in seen:
+    for el in _block_elements(body):
+        if id(el) in seen:          # защита срещу повторен елемент
             continue
         seen.add(id(el))
+        # Пропусни контейнери, които съдържат други блокове (напр. div.wordsection,
+        # li с вътрешен p) — децата им се обработват отделно.
+        if _has_block_in_text(el):
+            continue
 
         raw = "".join(
             str(c) if isinstance(c, NavigableString) else c.get_text()

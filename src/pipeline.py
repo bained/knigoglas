@@ -55,6 +55,79 @@ def _pause_ms(block: BlockKind) -> int:
 SKIP_KINDS = {BlockKind.SOURCE_NOTE}
 
 
+def _norm_for_compare(text: str) -> str:
+    """Текст за сравнение: без пунктуация, кавички и разлики в интервалите."""
+    text = text.lower().replace("ё", "е")
+    text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def drop_repeats(blocks: list[Block], title: str = "") -> list[Block]:
+    """Махни повторения на вече прочетен текст.
+
+    Случва се в лошо конвертирани книги (Calibre/Word):
+
+    * първият абзац е същото като заглавието на главата;
+    * абзацът започва с току-що прочетения текст — напр.
+      ``„Нормата“ е равносилна на желязна логика. Да не си строшите зъбите!``
+      веднага след което същото се повтаря ред по ред (епиграф, изтеглен и в
+      началото на главата);
+    * един и същ абзац се среща два пъти подред.
+
+    Функцията не пипа истинските повторения в диалога („— Да. — Да?“), защото
+    сравнява само цели блокове и блокове, които ЗАПОЧВАТ с прочетеното.
+    """
+    out: list[Block] = []
+    title_norm = _norm_for_compare(title)
+    prev_norm = ""
+
+    for block in blocks:
+        norm = _norm_for_compare(block.text)
+        if not norm:
+            continue
+        # 1) блокът е заглавието на главата (то се чете отделно)
+        if norm == title_norm:
+            continue
+        # 2) точно същият текст като предишния прочетен блок
+        if norm == prev_norm:
+            continue
+        out.append(block)
+        prev_norm = norm
+
+    # 3) абзац, който започва с вече прочетения текст и после го повтаря ред
+    #    по ред (епиграфът е изтеглен в началото на главата)
+    result: list[Block] = []
+    i = 0
+    while i < len(out):
+        cur = _norm_for_compare(out[i].text)
+        replay_len = _replay_len(cur, out[i + 1:])
+        if replay_len:
+            i += 1 + replay_len          # прескочи и абзаца, и повторените блокове
+            continue
+        result.append(out[i])
+        i += 1
+    return result
+
+
+def _replay_len(text: str, following: list[Block]) -> int:
+    """Колко следващи блока са повторение на началото на ``text``.
+
+    Връща 0, ако ``text`` не е просто слепване на следващите блокове.
+    """
+    if not following:
+        return 0
+    joined = ""
+    for k, block in enumerate(following, 1):
+        part = _norm_for_compare(block.text)
+        joined = f"{joined} {part}".strip()
+        if joined == text:
+            return k
+        if not text.startswith(joined):
+            return 0
+    return 0
+
+
+
 def spoken_chars(ch: Chapter) -> int:
     """Колко знака РЕАЛНО ще се озвучат (без бележките под линия и заглавието наново)."""
     return sum(len(b.text) for b in ch.blocks if b.kind not in SKIP_KINDS)
@@ -95,10 +168,7 @@ def build_chapter(
     if config.USE_LEXICON:
         header = lexicon.apply(header)
 
-    blocks = ch.blocks or []
-    # ако първият блок е същият като заглавието, не го повтаряй
-    if blocks and blocks[0].text.strip().lower() == ch.title.strip().lower():
-        blocks = blocks[1:]
+    blocks = drop_repeats(ch.blocks or [], ch.title)
 
     speech: list[tuple[str, BlockKind]] = [(header, BlockKind.TITLE)]
     for b in blocks:
@@ -110,21 +180,30 @@ def build_chapter(
         if text:
             speech.append((text, b.kind))
 
+    # Общ брой сегменти (за прогрес-а): всяко парче от chunker-а е един сегмент.
+    total_segments = sum(len(chunks(text)) for text, _ in speech)
+
     for text, kind in speech:
         for chunk in chunks(text):
             counter += 1
             seg = workdir / f"seg{counter:04d}.mp3"
+            # Известяваме ПРЕДИ синтеза (на слаб CPU един сегмент отнема секунди —
+            # иначе конзолата изглежда замръзнала) и после — че е готов.
+            if progress:
+                progress(counter, total_segments, f"синтез {counter}/{total_segments}")
             engine.synthesize(chunk, str(seg))
             if not seg.exists() or seg.stat().st_size == 0:
                 raise RuntimeError(f"Празен аудио сегмент: {seg}")
             parts.append(seg)
             if progress:
-                progress(counter, len(speech))
+                progress(counter, total_segments, f"готов {counter}/{total_segments}")
 
         silence = workdir / f"sil{counter:04d}.mp3"
         make_silence(silence, _pause_ms(kind))
         parts.append(silence)
 
+    if progress:
+        progress(total_segments, total_segments, "сглобяване на MP3")
     return concat_to_mp3(
         parts,
         out_mp3,
