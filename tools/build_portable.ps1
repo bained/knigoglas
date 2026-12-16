@@ -227,10 +227,24 @@ Write-Host "OK: почистено (папка: $sizeMB MB)"
 if (-not $Version) { $Version = Get-Date -Format 'yyyy.MM.dd' }
 $zipPath = Join-Path $Root "knigoglas-portable-$Version.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+Write-Host "ZIP: $zipPath (това отнема няколко минути)…"
+$sw = [Diagnostics.Stopwatch]::StartNew()
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory(
-  $Portable, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+# Fastest: файловете (exe/dll/onnx) вече са компресирани; Optimal е 5-10x
+# по-бавен за ~1-2 MB разлика. Ако има 7-Zip, ползваме го (по-бърз и по-малък).
+$sevenZip = @(
+  'C:\Program Files\7-Zip\7z.exe',
+  'C:\Program Files (x86)\7-Zip\7z.exe'
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($sevenZip) {
+  & $sevenZip a -tzip -mx=5 -mmt=on $zipPath (Join-Path $Portable '*') | Out-Null
+} else {
+  [System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $Portable, $zipPath, [System.IO.Compression.CompressionLevel]::Fastest, $true)
+}
+$sw.Stop()
 $zipMB = [math]::Round((Get-Item $zipPath).Length/1MB, 0)
+Write-Host "OK: ZIP готов за $([math]::Round($sw.Elapsed.TotalSeconds,0)) s"
 Write-Host "OK: $zipPath ($zipMB MB)"
 
 Write-Host "`nГОТОВО. Портабъл: $Portable" -ForegroundColor Green

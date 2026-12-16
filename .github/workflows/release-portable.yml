@@ -58,7 +58,7 @@ jobs:
           $mb = [math]::Round((Get-ChildItem "$env:RUNNER_TEMP\ffbin" | Measure-Object Length -Sum).Sum/1MB, 1)
           Write-Host "ffmpeg набор: $mb MB"
           "FFMPEG_BIN=$env:RUNNER_TEMP\ffbin" | Out-File -FilePath $env:GITHUB_ENV -Append
-          $env:RUNNER_TEMP\ffbin | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$env:RUNNER_TEMP\ffbin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Build portable folder
         shell: pwsh
