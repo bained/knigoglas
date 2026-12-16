@@ -102,6 +102,8 @@ python -m app.console --input "F:\Books\my book\"
 | `python -m app.console --input "к.epub" --no-espeak` | без английско произношение (по-бързо) |
 | `python -m app.console --input "к.txt" --max-chars 6000` | TXT без глави → части по ~6000 знака |
 | `python -m app.console --input "к.epub" --force` | пре-генерира и готовите глави (напр. след поправка) |
+| `python -m app.console --input "к.epub" --start-from 100` | започни от глава 100 (до края) |
+| `python -m app.console --input "к.epub" --start-from 100 --limit 50` | глави 100–149 (диапазон) |
 
 ### Текстови файлове (.txt)
 

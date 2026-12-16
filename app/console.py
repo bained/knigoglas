@@ -177,14 +177,18 @@ def _interactive() -> Job:
                       "")
             max_chars = int(mc) if mc.isdigit() and int(mc) > 300 else None
 
-    limit_s = _ask("Тест: само първите N глави (празно = всички)", "")
-    limit = int(limit_s) if limit_s.isdigit() else None
+    start_s = _ask("Започни от глава № (празно = от първата)", "")
+    start_from = int(start_s) if start_s.isdigit() and int(start_s) > 0 else None
+
+    limit_s = _ask("Колко глави (празно = всички до края)", "")
+    limit = int(limit_s) if limit_s.isdigit() and int(limit_s) > 0 else None
 
     demo_s = _ask("ДЕМО: създай само N примерни глави в подпапка demo/ "
                   "(празно = не)", "")
     demo = int(demo_s) if demo_s.isdigit() and int(demo_s) > 0 else None
     if demo:
         limit = None
+        start_from = None
 
     bitrate = _ask("MP3 bitrate (напр. 64k, 96k, 128k; празно = 64k)", "")
 
@@ -193,6 +197,7 @@ def _interactive() -> Job:
 
     return Job(input_path=inp, voice=voice, speed=speed,
                out_dir=out_dir or None, split=split, limit=limit,
+               start_from=start_from,
                demo=demo, bitrate=bitrate or None, espeak=espeak,
                max_chars=max_chars)
 
@@ -239,7 +244,10 @@ def main() -> int:
                          "по граници на изречение (напр. 6000)")
     ap.add_argument("--force", action="store_true",
                     help="пре-генерирай и вече готовите глави (пренебрегни manifest)")
-    ap.add_argument("--limit", type=int, default=None, help="само първите N глави")
+    ap.add_argument("--start-from", type=int, default=None, metavar="N",
+                    help="започни от глава N (номерът в книгата); с --limit N M "
+                         "се получава диапазон N..N+M-1")
+    ap.add_argument("--limit", type=int, default=None, help="само N глави (от началото или от --start-from)")
     ap.add_argument("--demo", type=int, default=None,
                     help="демо: N примерни глави в подпапка demo/ (без манифест)")
     ap.add_argument("--bitrate", default=None,
@@ -254,6 +262,7 @@ def main() -> int:
     if args.input:
         job = Job(input_path=args.input, voice=args.voice, speed=args.speed,
                   out_dir=args.out or None, split=args.split, limit=args.limit,
+                  start_from=args.start_from,
                   demo=args.demo, bitrate=args.bitrate, threads=args.threads,
                   espeak=not args.no_espeak, max_chars=args.max_chars,
                   force=args.force,

@@ -31,6 +31,8 @@ https://github.com/bained/knigoglas.
 python -m app.console --input "книга.epub"                  # мъжки глас, цялата книга
 python -m app.console --input "книга.epub" --voice woman    # женски
 python -m app.console --input "книга.epub" --demo 3         # демо 3 глави
+python -m app.console --input "книга.epub" --start-from 100 # от глава 100 до края
+python -m app.console --input "книга.epub" --start-from 100 --limit 50   # 100..149
 python -m app.console                                        # интерактивно меню
 ```
 Изход: `out\<име-на-книгата>\` (демо → `...\demo\`), или `--out ПАПКА`.

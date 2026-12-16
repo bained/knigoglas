@@ -9,7 +9,9 @@ out/
 logs/
 
 # Портабъл билд (вграден Python, модели, ffmpeg — огромно; прави се с tools/build_portable.ps1)
-portable/
+# ВАЖНО: „/portable/“ (с наклонена черта отпред) матчва САМО папката в корена.
+# Без нея правилото хваща и src/portable/ — ядрото на програмата!
+/portable/
 knigoglas-portable*.zip
 
 # Големи бинарни файлове / бекъпи / книги
