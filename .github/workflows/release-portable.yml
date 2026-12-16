@@ -63,7 +63,9 @@ jobs:
       - name: Build portable folder
         shell: pwsh
         run: |
-          ./tools/build_portable.ps1 -FFmpegBin $env:FFMPEG_BIN
+          $ver = "${{ github.event.release.tag_name }}"
+          if (-not $ver) { $ver = "dev" }
+          ./tools/build_portable.ps1 -FFmpegBin $env:FFMPEG_BIN -Version $ver
 
       - name: Smoke test (help + import)
         shell: pwsh
