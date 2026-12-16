@@ -63,14 +63,17 @@ jobs:
       - name: Build portable folder
         shell: pwsh
         run: |
-          Write-Host "=== преди билда: какво има в src ==="
+          Write-Host "=== преди билда: какво има в src и app ==="
           Get-ChildItem src -File | Select-Object -First 5 -ExpandProperty Name
+          Get-ChildItem app -File -Force | Select-Object -ExpandProperty Name
           Write-Host "src\portable\core.py:" (Test-Path 'src\portable\core.py')
+          Write-Host "app\console.py:" (Test-Path 'app\console.py')
+          Write-Host "app\__init__.py:" (Test-Path 'app\__init__.py')
           $ver = "${{ github.event.release.tag_name }}"
           if (-not $ver) { $ver = "dev" }
           ./tools/build_portable.ps1 -FFmpegBin $env:FFMPEG_BIN -Version $ver
-          Write-Host "=== след билда: какво има в portable\src ==="
-          Get-ChildItem portable\src -File -ErrorAction SilentlyContinue | Select-Object -First 5 -ExpandProperty Name
+          Write-Host "=== след билда ==="
+          Write-Host "portable\app\console.py:" (Test-Path 'portable\app\console.py')
           Write-Host "portable\src\portable\core.py:" (Test-Path 'portable\src\portable\core.py')
 
       - name: Smoke test (help + import)

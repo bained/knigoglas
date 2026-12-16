@@ -139,8 +139,12 @@ foreach ($d in 'src','app','data') {
   $to = Join-Path $Portable $d
   if (-not (Test-Path $from)) { Fail "Липсва изходната папка $from (Root=$Root)" }
   New-Item -ItemType Directory -Force $to | Out-Null
-  Copy-Item -Force (Join-Path $from '*') $to -Recurse
-  $n = (Get-ChildItem $to -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+  # Копираме елемент по елемент (без wildcard '*' — в някои среди се държи
+  # непредвидимо и пропуска файлове, вж. docs/HANDOVER.md клопка 14).
+  foreach ($item in (Get-ChildItem -LiteralPath $from -Force)) {
+    Copy-Item -LiteralPath $item.FullName -Destination $to -Recurse -Force
+  }
+  $n = (Get-ChildItem $to -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object).Count
   if (-not $n) { Fail "Копирането на $d се провали — $to е празна" }
   Write-Host "  $d -> $to ($n файла)"
 }
