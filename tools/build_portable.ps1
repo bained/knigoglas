@@ -21,9 +21,15 @@ function Step($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 function Fail($msg) { Write-Host "ГРЕШКА: $msg" -ForegroundColor Red; exit 1 }
 
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+# $PSScriptRoot е по-надежден (винаги абсолютен), особено при ./tools/... в CI
+if ($PSScriptRoot) {
+  $Root = Split-Path -Parent $PSScriptRoot
+}
+$Root = (Resolve-Path $Root).Path
 Set-Location $Root
 $Portable = Join-Path $Root 'portable'
 $PyVer = '3.14.10'
+Write-Host "Root: $Root"
 
 $venvPy = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path $venvPy)) { Fail "Липсва .venv\Scripts\python.exe" }
@@ -131,9 +137,22 @@ Step "8/9 Копирам кода (src, app, data) + конфиг"
 foreach ($d in 'src','app','data') {
   $from = Join-Path $Root $d
   $to = Join-Path $Portable $d
+  if (-not (Test-Path $from)) { Fail "Липсва изходната папка $from (Root=$Root)" }
   New-Item -ItemType Directory -Force $to | Out-Null
   Copy-Item -Force (Join-Path $from '*') $to -Recurse
+  $n = (Get-ChildItem $to -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+  if (-not $n) { Fail "Копирането на $d се провали — $to е празна" }
+  Write-Host "  $d -> $to ($n файла)"
 }
+# задължителни файлове — без тях програмата не стартира
+foreach ($req in 'src\portable\core.py', 'src\portable\events.py', 'src\portable\inputs.py',
+                 'src\portable\__init__.py', 'app\console.py', 'app\__init__.py',
+                 'src\pipeline.py', 'src\extract.py', 'src\engines\bgmtts.py') {
+  if (-not (Test-Path (Join-Path $Portable $req))) {
+    Fail "След копирането липсва $req в $Portable"
+  }
+}
+Write-Host "OK: критичните файлове са налични"
 # чистене на __pycache__ и на стари вложени копия (app\app, src\src — караха
 # launcher-а да зарежда СТАР код, вж. docs/HANDOVER.md клопка 10)
 foreach ($nested in (Join-Path $Portable 'app\app'), (Join-Path $Portable 'src\src')) {
