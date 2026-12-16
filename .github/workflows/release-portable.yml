@@ -85,7 +85,7 @@ jobs:
 
           # 2) конзолата стартира и вижда опциите
           $py = "portable\python\python.exe"
-          $help = & $py "app\portable_launch.py" --help 2>&1 | Out-String
+          $help = & $py "portable\app\portable_launch.py" --help 2>&1 | Out-String
           Write-Host $help
           foreach ($opt in '--start-from', '--max-chars', '--force', '--bitrate') {
             if ($help -notmatch [regex]::Escape($opt)) { throw "липсва опция $opt в --help" }
