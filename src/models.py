@@ -38,6 +38,15 @@ class Chapter:
     blocks: list[Block] = field(default_factory=list)
     month: int | None = None       # 1..12 за дневните глави
     day: int | None = None         # 1..31
+    # Заглавие, което се ЧЕТЕ на глас (заглавието за файл/таг остава ``title``).
+    # Празен низ = не се чете нищо. Така изкуствените имена („книга (част 3)“
+    # при --max-chars) не се произнасят, но имената на файловете остават ясни.
+    spoken_title: str | None = None
+
+    @property
+    def title_for_speech(self) -> str:
+        """Какво да се прочете като заглавие (``""`` = нищо)."""
+        return self.title if self.spoken_title is None else self.spoken_title
 
     @property
     def char_count(self) -> int:

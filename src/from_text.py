@@ -181,10 +181,14 @@ def build_chapters(text: str, split: str, title_base: str,
         if not blocks:
             continue
         if max_chars and len(chunks) > 1:
-            # няма реални заглавия — даваме описателни имена „книга (част N)“
+            # Няма реални заглавия — имената на файловете стават „книга (част N)“,
+            # но НЕ се четат на глас (spoken_title=""): потребителят не иска да
+            # чува „част 3“ в аудиото.
             title = f"{title_base} (част {i})"
-        else:
-            title = blocks[0].text[:80]
+            out.append(Chapter(index=i, title=title, href=f"text#{i}",
+                               blocks=blocks, spoken_title=""))
+            continue
+        title = blocks[0].text[:80]
         out.append(Chapter(index=i, title=title, href=f"text#{i}", blocks=blocks))
     return out
 

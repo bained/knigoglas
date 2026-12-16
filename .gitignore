@@ -23,4 +23,13 @@ knigoglas-portable*.zip
 tmp_*.py
 poc_*.py
 run_bgmtts.bat
+pt*.txt
+ff*.txt
+fftest_tmp/
+mkzip.bat
+
+# Артефакти от ръчни тестове (не се качват)
+tmp_book.txt
+mctest.txt
+ptest.txt
 

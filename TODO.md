@@ -700,6 +700,52 @@ audio.concat_to_mp3(speed=..)  (съществуващ)
 
 ---
 
+## 12. Втори кръг стабилизация (дек. 2026)
+
+### 12.1 espeak-ng не се намираше на други машини ✅
+- **Причина:** `bgmtts3` вика `subprocess.run(["espeak-ng", …])` — по име, с
+  разчитане на `PATH`. На Windows това е крехко: PATH, зададен след старта на
+  процеса, кирилица в пътя, друг диск, или вграденият Python → „espeak-ng not
+  found“ (английските думи се четат с български звуци).
+- **Поправка (`src/engines/bgmtts.py`):** `patch_espeak()` обвива
+  `bgmtts3.frontend.g2p_en._espeak_run` и подава **абсолютния път** до
+  `espeak-ng.exe`. Търси в: env `ESPEAK_BIN` → `PATH` → `bin/espeak/` спрямо
+  `config.ROOT`, папката на `python.exe`, текущата папка. Задава и
+  `ESPEAK_DATA_PATH`. Извиква се от `core._enable_espeak()` в `run_job`.
+- **Проверено:** в портабъла, дори при празен `PATH`, се намира и дава
+  правилно IPA (`həlˈoʊ wˈɜːld`).
+- **Тестове:** `tests/test_espeak.py` (6).
+
+### 12.2 „част N“ се четеше на глас ✅
+- **Проблем:** при `--max-chars` заглавието „книга (част 3)“ се произнасяше.
+- **Поправка:** ново поле `Chapter.spoken_title` + `title_for_speech`.
+  `from_text` задава `spoken_title=""` за изкуствените части → **не се чете**,
+  но името на файла остава `...(част 3)`.
+- **Тестове:** в `tests/test_espeak.py`.
+
+### 12.3 По-малък ffmpeg (282 MB → 154 MB) ✅
+- **Проблем:** static full build = `ffmpeg.exe` 141 MB + `ffprobe.exe` 141 MB.
+- **Решение:** BtbN `ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip` → exe 0.5 MB
+  + 7 DLL (avcodec/avdevice/avfilter/avformat/avutil/swresample/swscale) =
+  **154 MB**, ZIP ~64 MB (срещу ~140 MB).
+- **Важно:** нужни са точно тези 7 DLL-а; без `avdevice` ffmpeg не стартира
+  (0xC0000135). `ffplay` НЕ се копира (23 MB, не се ползва).
+- **Проверено:** concat+loudnorm на тишина, WAV→MP3, atempo, ffprobe, retag — 0.
+  (Бъгът с lame от HANDOVER клопка 2 беше в Gyan 9.1 static, не в 9.x като цяло.)
+- `build_portable.ps1` копира и `*.dll` до exe-то (работи и shared, и static).
+
+### 12.4 CI workflow се проваляше ✅
+- **Причина:** стъпката сваляше `https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.zip`
+  → **404** (Gyan махна ZIP варианта). Освен това `Compress-Archive` правеше
+  вложена папка и дублираше ZIP-а от билд скрипта.
+- **Поправка:** сваля BtbN 9.1 lgpl-shared + копира само нужните 7 DLL-а;
+  ZIP-ът идва от `build_portable.ps1` (без `Compress-Archive`), качва се с
+  `knigoglas-portable-*.zip`; добавен smoke test (help + import) и artifact за
+  ръчни пускания.
+
+
+---
+
 ## 11. Стабилизиране на конзолното приложение (дек. 2026)
 
 > Отзив от реален потребител: повтарящ се текст в MP3, „замръзнал“ екран по време

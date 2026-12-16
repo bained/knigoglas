@@ -99,6 +99,31 @@ tools/build_portable.ps1   сглобява portable/ (приема -FFmpegBin)
 4. **README/PORTABLE:** портабълът вече е документиран с `python\python.exe`;
    добавена е секция „Как се подават пътища“ (кавички, `\`, забранени форми).
 
+## Втори кръг (дек. 2026): espeak-ng, „част N“, ffmpeg, CI
+
+5. **espeak-ng не се намираше** на други машини (от работа: „не е инсталиран“).
+   `bgmtts3` вика `espeak-ng` по име → разчита на PATH (крехко при портабъл,
+   кирилица в пътя, друг диск). `patch_espeak()` в `src/engines/bgmtts.py`
+   подава **абсолютния път**; търси `ESPEAK_BIN` → PATH → `bin/espeak/` спрямо
+   `config.ROOT`, папката на `python.exe`, cwd. Извиква се от `core._enable_espeak`.
+   **Ефект:** работеше и преди дава „espeak-ng not found“ — сега се намира.
+6. **„част N“ се четеше на глас** при `--max-chars`. Ново поле
+   `Chapter.spoken_title` (празно = не се чете) + `title_for_speech`;
+   `pipeline.build_chapter` пуска заглавие към TTS само ако не е празно.
+   Името на файла пак съдържа „част N“.
+7. **ffmpeg 282 MB → 154 MB.** Static full = 2×141 MB. Ползваме BtbN
+   **9.1 lgpl-shared**: `ffmpeg.exe` 0.5 MB + `ffprobe.exe` 0.3 MB + 7 DLL
+   (avcodec, **avdevice**, avfilter, avformat, avutil, swresample, swscale).
+   БЕЗ `avdevice` → 0xC0000135 (липсваща DLL). `ffplay` НЕ се копира.
+   ZIP: ~64 MB срещу ~140 MB. Проверено: concat+loudnorm на тишина, WAV→MP3,
+   atempo, ffprobe, retag — всички с exit 0.
+   **Клопка 2 по-горе е остаряла:** бъгът с lame беше в Gyan 9.1 **static**;
+   BtbN 9.1 shared работи.
+8. **CI workflow се проваляше:** сваляше `ffmpeg-release-full.zip` от Gyan → 404.
+   Сега сваля BtbN 9.1 lgpl-shared, копира само нужните DLL-ове, ZIP-ът идва от
+   `build_portable.ps1` (не `Compress-Archive`), има smoke test.
+
+
 
 ## Какво остава (по избор)
 

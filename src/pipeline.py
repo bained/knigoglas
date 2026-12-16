@@ -164,13 +164,17 @@ def build_chapter(
 
     # Заглавието се чете първо. '3 Януари. Гласът' -> '3 Януари. Гласът'
     # (един интервал; точката дава естествена пауза на TTS).
-    header = re.sub(r"\s+", " ", ch.title).strip()
-    if config.USE_LEXICON:
+    # ``title_for_speech`` е празно при изкуствени имена („книга (част 3)“ от
+    # --max-chars) — тогава НЕ се чете нищо (не искаме да чуваме „част 3“).
+    spoken = ch.title_for_speech
+    header = re.sub(r"\s+", " ", spoken).strip()
+    if header and config.USE_LEXICON:
         header = lexicon.apply(header)
 
     blocks = drop_repeats(ch.blocks or [], ch.title)
 
-    speech: list[tuple[str, BlockKind]] = [(header, BlockKind.TITLE)]
+    speech: list[tuple[str, BlockKind]] = ([(header, BlockKind.TITLE)]
+                                          if header else [])
     for b in blocks:
         if b.kind in SKIP_KINDS:
             continue

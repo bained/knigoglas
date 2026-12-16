@@ -1,9 +1,15 @@
 # Сглобява ПОРТАБЪЛ папка за Voice-book reading (конзолна версия).
-# Употреба:  powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1
+# Употреба:  powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1 [-Version 1.2.0]
 # Резултат:  .\portable\  (една папка; стартирай Start-Console.bat)
+#            + knigoglas-portable-<version>.zip  (чист архив за качване)
 #
-# Изисква: интернет (сваля embeddable Python), наличен .venv с инсталирани пакети,
-#          C:\ffmpeg-7.1 (ffmpeg/ffprobe), HF кеш с моделите bgmtts3.
+# Изисква: интернет (сваля embeddable Python + ffmpeg), наличен .venv с
+#          инсталирани пакети, HF кеш с моделите bgmtts3.
+#
+# Забележка за ffmpeg: -FFmpegBin трябва да е папка с ffmpeg.exe, ffprobe.exe
+# и (ако са shared билд) DLL-овете до тях. Скриптът копира и *.dll — така
+# работи и статичен, и shared билд. Препоръчително: ffmpeg 9.1 lgpl-shared
+# (154 MB вместо 282 MB при static full и ZIP 64 MB вместо 140 MB).
 
 param(
   [string]$FFmpegBin = 'C:\ffmpeg-7.1\ffmpeg-7.1-full_build\bin',
@@ -27,14 +33,14 @@ if ($sysVer -ne ($PyVer -replace '\.\d+$','')) {
   Write-Host "Внимание: venv е $sysVer, embeddable ще е $PyVer" -ForegroundColor Yellow
 }
 
-Step "1/8 Създавам структура$Portable"
+Step "1/9 Създавам структура$Portable"
 if (Test-Path $Portable) { Remove-Item $Portable -Recurse -Force }
 New-Item -ItemType Directory -Path $Portable | Out-Null
 foreach ($d in 'python','models','bin','app','data','out') {
   New-Item -ItemType Directory -Path (Join-Path $Portable $d) | Out-Null
 }
 
-Step "2/8 Свалям embeddable Python $PyVer"
+Step "2/9 Свалям embeddable Python $PyVer"
 $zip = Join-Path $env:TEMP "python-$PyVer-embed-amd64.zip"
 $url = "https://www.python.org/ftp/python/$PyVer/python-$PyVer-embed-amd64.zip"
 if (-not (Test-Path $zip)) {
@@ -43,7 +49,7 @@ if (-not (Test-Path $zip)) {
 Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $Portable 'python') -Force
 Write-Host "OK: Python embeddable"
 
-Step "3/8 Копирам site-packages от venv (същата версия -> ABI съвместим)"
+Step "3/9 Копирам site-packages от venv (същата версия -> ABI съвместим)"
 $srcSP = Join-Path $Root '.venv\Lib\site-packages'
 $dstSP = Join-Path $Portable 'python\Lib\site-packages'
 New-Item -ItemType Directory -Path (Join-Path $Portable 'python\Lib') -Force | Out-Null
@@ -56,7 +62,7 @@ Get-ChildItem $srcSP -Force | Where-Object { $_.Name -notmatch $excludeRx } | Fo
 }
 Write-Host "OK: site-packages копиран"
 
-Step "4/8 Настройвам ._pth (добавям Lib\site-packages и корена на приложението)"
+Step "4/9 Настройвам ._pth (добавям Lib\site-packages и корена на приложението)"
 $pth = Get-ChildItem (Join-Path $Portable 'python') -Filter 'python*._pth' | Select-Object -First 1
 if (-not $pth) { Fail "Не намирам python*._pth в embeddable пакета" }
 $appRoot = (Resolve-Path $Portable).Path -replace '\\','/'
@@ -71,13 +77,23 @@ $pthContent = @(
 Set-Content -Path $pth.FullName -Value $pthContent -Encoding ASCII
 Write-Host "OK: $($pth.Name) настроен"
 
-Step "5/8 Копирам ffmpeg/ffprobe"
+Step "5/9 Копирам ffmpeg/ffprobe (+ DLL при shared билд)"
 $ff = $FFmpegBin
 if (-not (Test-Path "$ff\ffmpeg.exe")) { Fail "Липсва $ff\ffmpeg.exe (подай -FFmpegBin или вж. config.FFMPEG_FALLBACK_DIRS)" }
 Copy-Item "$ff\ffmpeg.exe","$ff\ffprobe.exe" (Join-Path $Portable 'bin') -Force
-Write-Host "OK: ffmpeg/ffprobe from $ff"
+# Shared билд (напр. BtbN lgpl-shared) има нужда и от DLL-овете до exe-то:
+# avcodec, avdevice, avfilter, avformat, avutil, swresample, swscale.
+$dlls = Get-ChildItem $ff -Filter '*.dll' -File -ErrorAction SilentlyContinue
+if ($dlls) {
+  $dlls | Copy-Item -Destination (Join-Path $Portable 'bin') -Force
+  Write-Host "OK: ffmpeg + $($dlls.Count) DLL от $ff"
+} else {
+  Write-Host "OK: ffmpeg/ffprobe (статичен билд) от $ff"
+}
+$ffMB = [math]::Round((Get-ChildItem (Join-Path $Portable 'bin') -File | Measure-Object Length -Sum).Sum/1MB, 1)
+Write-Host "    ffmpeg общо: $ffMB MB"
 
-Step "5b/8 Копирам espeak-ng (английско произношение) в bin\espeak"
+Step "6/9 Копирам espeak-ng (английско произношение) в bin\espeak"
 # 1.52 build крашва (access violation), затова ползваме проверената 1.49.2.
 # MSI се РАЗАРХИВИРА с msiexec /a (без инсталация).
 $espVer = '1.49.2'
@@ -98,7 +114,7 @@ Copy-Item (Join-Path $espDir 'espeak-ng.exe'),(Join-Path $espDir 'libespeak-ng.d
 Copy-Item (Join-Path $espDir 'espeak-ng-data') (Join-Path $espDst 'espeak-ng-data') -Recurse -Force
 Write-Host "OK: espeak-ng $espVer -> bin\espeak"
 
-Step "6/8 Копирам моделите bgmtts3 (плоска папка -> model_dir)"
+Step "7/9 Копирам моделите bgmtts3 (плоска папка -> model_dir)"
 $hub = Join-Path $env:USERPROFILE '.cache\huggingface\hub\models--monydochev--bgmtts3\snapshots'
 $snap = Get-ChildItem $hub -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $snap) { Fail "Не намирам bgmtts3 в HF кеша; пусни веднъж инструмента, за да се изтеглят" }
@@ -108,7 +124,7 @@ Get-ChildItem $snap.FullName -File | Where-Object { $_.Extension -in '.onnx','.j
 $mSize = [math]::Round((Get-ChildItem $models | Measure-Object Length -Sum).Sum/1MB,1)
 Write-Host "OK: модели ($mSize MB)"
 
-Step "7/8 Копирам кода (src, app, data) + конфиг"
+Step "8/9 Копирам кода (src, app, data) + конфиг"
 foreach ($d in 'src','app','data') {
   Copy-Item -Recurse -Force (Join-Path $Root $d) (Join-Path $Portable $d)
 }
@@ -175,7 +191,7 @@ raise SystemExit(_console.main())
 '@
 Write-Host "OK: код + launcher"
 
-Step "8/8 Стартови .bat"
+Step "8b/9 Стартови .bat"
 Set-Content -Path (Join-Path $Portable 'Start-Console.bat') -Encoding ASCII -Value @'
 @echo off
 cd /d "%~dp0"

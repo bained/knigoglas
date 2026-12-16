@@ -35,28 +35,65 @@ jobs:
           $env:HF_HUB_DISABLE_SYMLINKS_WARNING = "1"
           .\.venv\Scripts\python.exe -c "from bgmtts3 import TTS; TTS(); print('models cached')"
 
-      - name: Download ffmpeg (Gyan full build)
+      # ffmpeg: Gyan вече НЕ предлага ffmpeg-release-full.zip (404).
+      # BtbN 9.1 lgpl-shared: ~155 MB (exe 0.5 MB + 7 DLL) срещу 282 MB при
+      # static full; ZIP ~64 MB срещу ~140 MB. ПРОВЕРЕНО: работи с нашия
+      # pipeline (concat+loudnorm на тишина, WAV->MP3, atempo, ffprobe, retag).
+      - name: Download ffmpeg 9.1 (BtbN, lgpl-shared)
         shell: pwsh
         run: |
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip"
           $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.zip" -OutFile $zip -UseBasicParsing
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
           Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP\ffmpeg" -Force
           $bin = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
-          "FFMPEG_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Append
-          $bin | Out-File -FilePath $env:GITHUB_PATH -Append
+          if (-not $bin) { throw "ffmpeg.exe не се намери в архива" }
+          # само нужните: exe + 7 DLL (без ffplay и видео-кодеците, които не ползваме)
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\ffbin" | Out-Null
+          foreach ($f in 'ffmpeg.exe','ffprobe.exe') { Copy-Item "$bin\$f" "$env:RUNNER_TEMP\ffbin" }
+          foreach ($p in 'avcodec-*','avdevice-*','avfilter-*','avformat-*','avutil-*','swresample-*','swscale-*') {
+            Get-ChildItem $bin -Filter "$p.dll" | Copy-Item -Destination "$env:RUNNER_TEMP\ffbin"
+          }
+          & "$env:RUNNER_TEMP\ffbin\ffmpeg.exe" -version | Select-Object -First 1
+          $mb = [math]::Round((Get-ChildItem "$env:RUNNER_TEMP\ffbin" | Measure-Object Length -Sum).Sum/1MB, 1)
+          Write-Host "ffmpeg набор: $mb MB"
+          "FFMPEG_BIN=$env:RUNNER_TEMP\ffbin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $env:RUNNER_TEMP\ffbin | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Build portable folder
         shell: pwsh
         run: |
           ./tools/build_portable.ps1 -FFmpegBin $env:FFMPEG_BIN
 
-      - name: Zip portable
+      - name: Smoke test (help + import)
         shell: pwsh
         run: |
-          Compress-Archive -Path portable\* -DestinationPath knigoglas-portable.zip -CompressionLevel Optimal
+          $py = "portable\python\python.exe"
+          & $py "app\portable_launch.py" --help | Out-String | Write-Host
+          & $py -c "import sys; sys.path.insert(0,'portable'); import src.pipeline, src.extract; assert hasattr(src.pipeline,'drop_repeats'); print('import OK')"
+
+      # Билд скриптът вече прави ЧИСТ ZIP (без .pyc/__pycache__/tests/out).
+      # Не ползваме Compress-Archive — той слага вложена папка и е бавен.
+      - name: Locate ZIP
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "knigoglas-portable-*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "build_portable.ps1 не създаде ZIP" }
+          $mb = [math]::Round($zip.Length/1MB, 0)
+          Write-Host "ZIP: $($zip.Name) ($mb MB)"
+          "ZIP_PATH=$($zip.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload to release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: knigoglas-portable.zip
+          files: knigoglas-portable-*.zip
+
+      - name: Upload as artifact (for manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: knigoglas-portable
+          path: knigoglas-portable-*.zip
+          retention-days: 14
+
