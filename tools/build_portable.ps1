@@ -125,8 +125,14 @@ $mSize = [math]::Round((Get-ChildItem $models | Measure-Object Length -Sum).Sum/
 Write-Host "OK: модели ($mSize MB)"
 
 Step "8/9 Копирам кода (src, app, data) + конфиг"
+# ВАЖНО: Copy-Item -Recurse КЪМ съществуваща папка прави ВЛОЖЕНА подпапка
+# (app/app, src/src) вместо да слее съдържанието. Затова копираме съдържанието
+# на източника (src\*), а не папката. Вж. docs/HANDOVER.md клопка 13.
 foreach ($d in 'src','app','data') {
-  Copy-Item -Recurse -Force (Join-Path $Root $d) (Join-Path $Portable $d)
+  $from = Join-Path $Root $d
+  $to = Join-Path $Portable $d
+  New-Item -ItemType Directory -Force $to | Out-Null
+  Copy-Item -Force (Join-Path $from '*') $to -Recurse
 }
 # чистене на __pycache__ и на стари вложени копия (app\app, src\src — караха
 # launcher-а да зарежда СТАР код, вж. docs/HANDOVER.md клопка 10)
