@@ -70,9 +70,29 @@ jobs:
       - name: Smoke test (help + import)
         shell: pwsh
         run: |
+          # 1) критични файлове — .gitignore ги криеше (вж. docs/HANDOVER.md клопка 11)
+          $required = @(
+            'portable\app\console.py',
+            'portable\app\__init__.py',
+            'portable\src\portable\core.py',
+            'portable\src\portable\events.py',
+            'portable\src\portable\inputs.py',
+            'portable\src\portable\__init__.py'
+          )
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing) { throw "ЛИПСВАТ файлове в портабъла: $($missing -join ', ')" }
+          Write-Host "OK: всички критични файлове са налични"
+
+          # 2) конзолата стартира и вижда опциите
           $py = "portable\python\python.exe"
-          & $py "app\portable_launch.py" --help | Out-String | Write-Host
-          & $py -c "import sys; sys.path.insert(0,'portable'); import src.pipeline, src.extract; assert hasattr(src.pipeline,'drop_repeats'); print('import OK')"
+          $help = & $py "app\portable_launch.py" --help 2>&1 | Out-String
+          Write-Host $help
+          foreach ($opt in '--start-from', '--max-chars', '--force', '--bitrate') {
+            if ($help -notmatch [regex]::Escape($opt)) { throw "липсва опция $opt в --help" }
+          }
+
+          # 3) ядрото се импортира
+          & $py -c "import sys; sys.path.insert(0,'portable'); import src.pipeline, src.extract, src.portable.core; assert hasattr(src.pipeline,'drop_repeats'); assert hasattr(src.portable.core, 'run_job'); print('import OK')"
 
       # Билд скриптът вече прави ЧИСТ ZIP (без .pyc/__pycache__/tests/out).
       # Не ползваме Compress-Archive — той слага вложена папка и е бавен.
