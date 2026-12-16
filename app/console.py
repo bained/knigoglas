@@ -232,7 +232,29 @@ def _run(job: Job) -> int:
     return 0 if result.success else 2
 
 
+def _make_stdout_safe() -> None:
+    """Прави изхода устойчив на не-UTF8 конзола (cp1252, cp866…).
+
+    На Windows конзолата често не е UTF-8. Печатането на кирилица тогава
+    хвърля ``UnicodeEncodeError`` и програмата пада (напр. при ``--help``).
+    Тук превключваме stdout/stderr на UTF-8 с ``errors="replace"``, а ако
+    конзолата не може — поне не падаме.
+    """
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is None or not hasattr(stream, "reconfigure"):
+            continue
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError):
+            try:
+                stream.reconfigure(errors="replace")   # поне без изключение
+            except (OSError, ValueError, AttributeError):
+                pass
+
+
 def main() -> int:
+    _make_stdout_safe()
     ap = argparse.ArgumentParser(description="Voice-book reading (конзола)")
     ap.add_argument("--input", default="", help="входен .epub/.txt (иначе меню)")
     ap.add_argument("--voice", choices=list(VOICES), default=DEFAULT_VOICE)
